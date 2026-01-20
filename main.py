@@ -13,7 +13,7 @@ def main():
     args = parser.parse_args()
 
     search = VQS(5)
-    search.optimize(max_itrs=100)
+    search.optimize(max_itrs=200)
     counts = search.run()
 
     plot_histogram(counts)

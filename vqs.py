@@ -65,6 +65,7 @@ class VQS:
         qs = QuantumRegister(self.num_qubits + 1)
         bs = ClassicalRegister(self.num_qubits)
         circ = QuantumCircuit(qs, bs)
+        circ.h(qs[1:])
         circ.append(self.oracle, qs)
         circ.append(self.u_ansatz, qs)
         circ.measure(qs[1:], bs)
@@ -84,7 +85,7 @@ class VQS:
     def optimize(self, max_itrs: int = 100):
         # optimizing theta parameters
         optim = ADAM(maxiter=max_itrs, lr=0.01, amsgrad=True)
-        results = optim.minimize(fun=self._objective_fn, x0=np.random.rand(self.num_qubits + 1))
+        results = optim.minimize(fun=self._objective_fn, x0=np.zeros(self.num_qubits + 1))
         self.theta_opt = results.x
 
     def run(self, shots: int = 1000):
