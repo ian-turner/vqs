@@ -6,16 +6,20 @@ from qiskit.circuit.library import XGate
 from qiskit_algorithms.optimizers import ADAM
 from qiskit.quantum_info import SparsePauliOp, Statevector
 from qiskit_aer import AerSimulator
-
+from qiskit_aer.primitives import EstimatorV2 as Estimator
 
 
 class VQS:
-    def __init__(self, num_qubits: int):
+    def __init__(self, num_qubits: int, gpu: bool = False, opt_precision: float = 0.001):
         self.num_qubits = num_qubits
+        self.gpu = gpu
+        self.opt_precision = opt_precision
+
         self._create_oracle()
         self._create_ansatz()
         self.z1_circ = self._create_opt_circ(phase_flip=False)
         self.z2_circ = self._create_opt_circ(phase_flip=True)
+        self.total_shots = 0
 
     def _create_oracle(self):
         # creating circuit object
@@ -72,14 +76,24 @@ class VQS:
         return circ.assign_parameters({self.params: self.theta_opt})
 
     def _objective_fn(self, theta: NDArray):
-        # calculating expectation values of optimizer circuits
+        # calculating expectation values of optimizer circuits (<Z1> and <Z2>)
         obs = SparsePauliOp('I' * (self.num_qubits + 1) + 'Z')
-        state_z1 = Statevector(self.z1_circ.assign_parameters({self.params: theta}))
-        z1_exp = state_z1.expectation_value(obs)
-        state_z2 = Statevector(self.z2_circ.assign_parameters({self.params: theta}))
-        z2_exp = state_z2.expectation_value(obs)
-        f_theta = -.5 * ((z1_exp - z2_exp).real)
-        print('f(theta): %f' % f_theta)
+
+        sim = AerSimulator(device='GPU' if self.gpu else 'CPU')
+        est = Estimator.from_backend(sim)
+
+        _z1_circ = transpile(self.z1_circ, sim)
+        _z2_circ = transpile(self.z2_circ, sim)
+
+        z1_exp = est.run([(_z1_circ, obs, theta)], precision=self.opt_precision).result()[0].data.evs
+        z2_exp = est.run([(_z2_circ, obs, theta)], precision=self.opt_precision).result()[0].data.evs
+
+        if self.opt_precision > 0.0:
+            self.total_shots += np.ceil(1/(self.opt_precision ** 2))
+
+        # calculating objective function from <Z1> and <Z2>
+        f_theta = -.5 * (z1_exp - z2_exp)
+        print('<Z1>: %f, <Z2>: %f, f(theta): %f' % (z1_exp, z2_exp, f_theta))
         return f_theta
 
     def optimize(self, max_itrs: int = 100):
@@ -93,4 +107,5 @@ class VQS:
         return_circ = self._create_return_circ()
         sim = AerSimulator()
         result = sim.run(return_circ.decompose(), shots=shots).result()
+        self.total_shots += shots
         return result.get_counts()
