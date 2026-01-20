@@ -10,10 +10,11 @@ from vqs import VQS
 def main():
     parser = ArgumentParser()
     parser.add_argument('-n', '--num_qubits', type=int, default=5)
+    parser.add_argument('-k', '--max_itrs', type=int, default=300)
     args = parser.parse_args()
 
-    search = VQS(5)
-    search.optimize(max_itrs=200)
+    search = VQS(args.num_qubits)
+    search.optimize(max_itrs=args.max_itrs)
     counts = search.run()
 
     plot_histogram(counts)
